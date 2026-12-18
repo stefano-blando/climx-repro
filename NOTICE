@@ -1,0 +1,14 @@
+ClimX Distributional Pattern-Scaling & Weather-Resampling Emulator
+Copyright 2026 Stefano Blando
+
+This product includes software and specifications derived from the following
+open-source works:
+
+1. `maverickss26/climx-sota-main-track` (Kaggle public notebook, version of
+   2026-10-10, author: maverick_ss_26), licensed under the Apache License,
+   Version 2.0. Used as the base distributional quantile-mapping and template
+   weather-resampling core (`data.py`, `forcing.py`, `indices.py`, `qmap.py`).
+
+2. `IPL-UV/ClimX` (Copyright 2026 Image Processing Lab, University of Valencia),
+   licensed under the MIT License. Used for the ClimX benchmark specification,
+   canonical ETCCDI index column ordering, and NetCDF daily-field conventions.
