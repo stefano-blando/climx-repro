@@ -13,6 +13,15 @@ import xarray as xr
 
 from .forcing import AER_NAMES, GHG_NAMES, ScenarioForcing
 
+
+class _CompatUnpickler(pickle.Unpickler):
+    def find_class(self, module: str, name: str):
+        if name == "ScenarioForcing" and module.startswith("climx_climate_emulator"):
+            return ScenarioForcing
+        if module.startswith("climx_climate_emulator.sota."):
+            module = "climx_emulator." + module.removeprefix("climx_climate_emulator.sota.")
+        return super().find_class(module, name)
+
 INDEX_VARS = ["tas", "tasmax", "tasmin", "pr"]
 ALL_VARS = ["tas", "tasmax", "tasmin", "pr", "huss", "psl", "sfcWind"]
 LAT_NAMES = ("lat", "latitude", "y")
@@ -355,7 +364,7 @@ class Store:
 
     def forcings(self) -> dict[str, ScenarioForcing]:
         with open(self.root / "forcings.pkl", "rb") as f:
-            return pickle.load(f)
+            return _CompatUnpickler(f).load()
 
     def cell_weights(self) -> np.ndarray:
         w = np.cos(np.deg2rad(self.lat))[:, None] * np.ones((1, self.nlon))

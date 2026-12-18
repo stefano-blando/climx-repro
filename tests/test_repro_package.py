@@ -322,6 +322,7 @@ def test_seed_determinism(synth_store: Path, tmp_path: Path):
 
 
 def test_saved_daily_netcdf_is_scorable_by_official_xclim(synth_store: Path, tmp_path: Path):
+    pytest.importorskip("climx_climate_emulator.indices")
     from climx_climate_emulator.indices import compute_indices
     from climx_climate_emulator.sota.data import Store
 
