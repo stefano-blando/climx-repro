@@ -132,7 +132,7 @@ bash scripts/reproduce_full.sh
 
 ## 4. Weights & Fitted Parameters
 
-- Full-resolution fitted weights (`weights/r123_m240_uq/`: `global.pkl`, `config.json`, `SHA256SUMS`, and 48 per-band `band000.npz`–`band047.npz` files totaling ~2.4 GB) are deterministic from the pinned ClimX dataset and can either be regenerated in ~20 min via `train` or downloaded from:
+- Full-resolution fitted weights (`weights/r123_m240_uq/`: `global.pkl`, `config.json`, `SHA256SUMS`, and 48 per-band `band000.npz`–`band047.npz` files totaling ~2.4 GB) are deterministic from the pinned ClimX dataset and can either be regenerated in ~64 s on 32 CPU cores via `train` or downloaded from:
   - **Weights archive:** `<EXTERNAL_WEIGHTS_LINK_TO_BE_ADDED_IF_HOSTED>` (verify with `sha256sum -c weights/r123_m240_uq/SHA256SUMS`).
 
 ---
@@ -144,9 +144,11 @@ All computation runs on **CPU only** (0 GB GPU memory required; well within the 
 | Step | Hardware | Peak RAM | Approximate Runtime |
 |---|---|---|---|
 | `prepare` (HF stream -> `int16` store, 192×288) | 8 CPU cores | ~12 GB | ~45–60 min (network bound) |
-| `train` (`--preset uq`, 48 bands) | 32 CPU cores | ~24 GB | ~15–20 min |
-| `infer` (`M=240`, `--out-uq`, 48 bands) | 32 CPU cores | ~40 GB | ~45–55 min |
-| `infer` (`M=240`, `--out-main`, 48 bands) | 32 CPU cores | ~40 GB | ~40–50 min |
+| `train` (`--preset uq` / `--preset main`, 48 bands) | 32 CPU cores | ~184.4 GiB (combined job `MaxRSS`) | **`~64 s`** (`63.9 s` UQ, `63.8 s` Main) |
+| `infer` (`M=240`, `--out-uq`, 48 bands + `member_000_ssp245.nc`) | 32 CPU cores | `184.4 GiB` (`sacct MaxRSS`) | **`~63 min`** (both presets end-to-end: **`02:08:49`**) |
+| `infer` (`M=240`, `--out-main`, 48 bands + `member_000_ssp245.nc`) | 32 CPU cores | `184.4 GiB` (`sacct MaxRSS`) | **`~63 min`** (both presets end-to-end: **`02:08:49`**) |
+
+Full-resolution verification (Slurm Job `8947`, `02:08:49` total, `0` GPUs, `ExitCode 0:0`) matched both locked Kaggle submissions bit-exactly: **`max_abs_diff = 0.000e+00`, `mean_abs_diff = 0.000e+00`, `corr = 1.000000000000`** for both `r123_m240_uq.parquet` (`4,755,456 × 136`, daily NetCDF `16.7 GB`) and `r124_m240.parquet` (`4,755,456 × 16`, daily NetCDF `16.7 GB`).
 
 ---
 
