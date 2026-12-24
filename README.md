@@ -1,16 +1,56 @@
-# ClimX Reproducibility Package — Distributional Pattern Scaling + GMT-Matched Resampling
+# ClimX emulator — distributional pattern scaling with warming-matched weather resampling
 
-Clean, self-contained Apache-2.0 implementation reproducing our frozen Kaggle ClimX submissions:
+[![tests](https://github.com/stefano-blando/climx-repro/actions/workflows/tests.yml/badge.svg)](https://github.com/stefano-blando/climx-repro/actions/workflows/tests.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-- **Kaggle username / Team:** `stefanoblando` / **Stefano Blando**
-- **UQ Track (`climx-uq-track`) — `#1 / 27` (frozen leaderboard):**
-  - **Selected final #1:** `r123_m240_uq.parquet` (Submission ref `59758991`), **CRPS nNSE = `0.54325`** (public & private `0.54325`)
-  - **Selected backup #2:** `r109_m240_uq.parquet` (Submission ref `59363114`), CRPS nNSE = `0.54323`
-- **Main Track (`climx-main-track`) — `#27 / 475` (frozen leaderboard):**
-  - **Selected final #1:** `r124_m240.parquet` (Submission ref `59913194`), **nNSE = `0.10707`** (public & private `0.10707`)
-  - **Selected backup #2:** `r126_m240.parquet` (Submission ref `59872226`), nNSE = `0.10691`
+A statistical emulator of the NorESM2-MM Earth-system model, built for the
+[ClimX challenge](https://www.kaggle.com/competitions/climx-main-track) (Kaggle, IPL-UV, 2026).
+From the greenhouse-gas forcings of a scenario the model never saw (SSP2-4.5, 2015–2100), it generates
+daily maps of mean, maximum and minimum temperature and precipitation on the native 192 × 288 grid. These
+are scored through 15 ETCCDI climate-extreme indices: region-wise nNSE on the Main Track, CRPS nNSE of
+the ensemble quantiles on the Uncertainty-Quantification (UQ) Track.
 
-Both tracks share the same core emulator (`climx_emulator/`) and are selectable via `--preset uq` (`r123_m240_uq`) or `--preset main` (`r124_m240`).
+No neural network, no external climate data, no pretrained weights: the model is fitted only on the
+organisers' historical, SSP1-2.6, SSP3-7.0 and SSP5-8.5 runs, trains in about a minute on 32 CPU cores,
+and reproduces the final Kaggle submissions bit for bit.
+
+## Results
+
+| Track | Final leaderboard | Score (public = private) | Submission |
+|---|---|---|---|
+| **UQ Track** | **1st of 27** | CRPS nNSE **0.54325** | `r123_m240_uq` (ref `59758991`) |
+| Main Track | 27th of 475 | nNSE **0.10707** | `r124_m240` (ref `59913194`) |
+
+Backup picks: `r109_m240_uq` (0.54323, ref `59363114`) and `r126_m240` (0.10691, ref `59872226`).
+Kaggle account: `stefanoblando`.
+
+## How it works, in four steps
+
+1. **Warming from forcings.** A two-box response (6 and 20 years) to the greenhouse-gas radiative forcing
+   predicts the global-mean temperature of every target year (no aerosol predictors).
+2. **Per-cell quantile regression.** For each grid cell, season and variable, 27 quantiles of the daily
+   distribution are regressed on the forcing, with training years weighted by how close their warming is to
+   the target's. Temperature slopes are shrunk (ridge) to cut estimation noise.
+3. **Warming-matched weather.** Each target year draws 240 real training years whose global warming is close
+   to its own, maps their daily weather through the fitted quantiles of the target year, and so keeps
+   real day-to-day sequences, spells and links between variables.
+4. **Indices per member, then average.** The 15 indices are computed on each of the 240 daily realizations
+   and then averaged (Main) or summarised by 9 empirical quantiles (UQ).
+
+Sections 1–7 below give every hyperparameter, the validation history and the commands.
+
+## Quickstart
+
+```bash
+uv sync --frozen                                   # Python 3.11, pinned versions
+uv run pytest -q                                   # fast tests on a synthetic store (seconds)
+bash scripts/reproduce_full.sh                     # full run: data → weights → submission
+```
+
+The full run needs about 185 GiB of RAM and 32 CPU cores (no GPU); see section 5.
+
+This repository is the clean reproducibility package. The research history behind it (more than 120 logged runs,
+leave-one-scenario-out validation, ablations) lives in a separate working repository.
 
 ---
 
@@ -27,7 +67,7 @@ The emulator is a purely statistical-physical distributional pattern-scaling and
 2. **Target-GMT-localized per-cell quantile regression (`qmap.py`, `model.py`):**
    - **Seasonal sharpening (temperature only):** For `tas`, `tasmax`, and `tasmin`, daily climatology is removed using a `12`-harmonic Fourier fit on `historical`, and empirical quantiles at `K = 27` tail-dense probability levels (`0.01 .. 0.99`) are computed in `36` seasonal windows (`±12 d` half-width for UQ, `±10 d` for Main). Precipitation (`pr`, cube-root transformed) keeps the standard 12-month `±30 d` (`61 d`) windows.
    - **Local warming weighting (`fit_gmt_width = 1.0 K`):** A 2-PC `PredictorModel` (LOSO timescales) estimates SSP2-4.5's mean GMT `centre`, and training years are weighted by `exp(-0.5 * ((g_smooth(y) - centre) / 1.0)^2)` using 21-year centred running-mean true GMTs.
-   - **Variable-group ridge regularization (`ridge_ghg_temp = 10.0`, `ridge_ghg = 1.0`):** Shrinking temperature forcing slopes (`ridge = 1 -> 10`) reduces per-cell slope estimation variance while keeping precipitation at `ridge = 1.0`. Sweeps over `{1, 5, 10, 20, 25, 50, 100}` showed a clean unimodal optimum at `10.0` on SSP2-4.5 for both UQ and Main.
+   - **Variable-group ridge regularization (`ridge_ghg_temp = 10.0`, `ridge_ghg = 1.0`):** Shrinking temperature forcing slopes (`ridge = 1 -> 10`) reduces per-cell slope estimation variance while keeping precipitation at `ridge = 1.0`. A sweep over `{1, 5, 10, 25, 50, 100}` on the three held-out-scenario folds gave a unimodal curve: `5` and `10` improved both tracks on all three folds, `25` gained more on the interior folds but under-warmed SSP5-8.5, and `50`–`100` over-shrank. `10.0` was selected for both presets (`20.0`, run `r126`, was the Main backup pick).
 
 3. **Smooth GMT-matched weather resampling & 2015 branch sharing (`model.py`):**
    - **PIT weather bank:** Each training year `p` is mapped through its fitted conditional quantile knots to forcing-free knot coordinates `s_{v,p}(doy, cell)` (with spell-depth ranking for dry days on `pr`).
@@ -132,8 +172,7 @@ bash scripts/reproduce_full.sh
 
 ## 4. Weights & Fitted Parameters
 
-- Full-resolution fitted weights (`weights/r123_m240_uq/`: `global.pkl`, `config.json`, `SHA256SUMS`, and 48 per-band `band000.npz`–`band047.npz` files totaling ~2.4 GB) are deterministic from the pinned ClimX dataset and can either be regenerated in ~64 s on 32 CPU cores via `train` or downloaded from:
-  - **Weights archive:** `<EXTERNAL_WEIGHTS_LINK_TO_BE_ADDED_IF_HOSTED>` (verify with `sha256sum -c weights/r123_m240_uq/SHA256SUMS`).
+- Full-resolution fitted weights (`weights/<tag>/`: `global.pkl`, `config.json`, `SHA256SUMS`, and 48 per-band `band000.npz`–`band047.npz` files, about 2.4 GB) are not hosted. `train` regenerates them deterministically from the pinned ClimX dataset in about 64 s on 32 CPU cores and writes `SHA256SUMS`; check with `sha256sum -c weights/<tag>/SHA256SUMS`.
 
 ---
 

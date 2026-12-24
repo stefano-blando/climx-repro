@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this emulator, please cite it as below."
+title: "ClimX emulator: distributional pattern scaling with warming-matched weather resampling"
+type: software
+authors:
+  - family-names: Blando
+    given-names: Stefano
+    affiliation: "Scuola Superiore Sant'Anna, Pisa"
+version: 1.0.0
+date-released: 2026-12-23
+license: Apache-2.0
+repository-code: "https://github.com/stefano-blando/climx-repro"
+keywords:
+  - climate emulation
+  - NorESM2-MM
+  - ETCCDI extreme indices
+  - quantile regression
+  - weather resampling
